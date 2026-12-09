@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>InOut</title>
+<meta name="description" content="InOut: catat pemasukan dan pengeluaran harian.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Pemberitahuan jika firebase-config.js belum diisi -->
+<main class="auth" id="setup" hidden>
+  <div class="card authcard">
+    <h1 class="authtitle">Firebase belum diatur</h1>
+    <p class="muted">Buka <code>firebase-config.js</code>, isi dengan konfigurasi proyek Firebase-mu, lalu muat ulang halaman. Langkah lengkapnya ada di README.md.</p>
+  </div>
+</main>
+
+<!-- Layar masuk -->
+<main class="auth" id="auth" hidden>
+  <div class="authcard card">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--ink)"/><path d="M11 21 L21 11 M21 11 H14 M21 11 V18" stroke="var(--in)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>InOut</span>
+    </div>
+    <h1 class="authtitle" id="authtitle">Masuk ke akunmu</h1>
+    <p class="muted" id="authsub">Catatan keuanganmu tersimpan aman di akun dan bisa dibuka dari perangkat mana pun.</p>
+
+    <button type="button" class="gbtn" id="google">
+      <span class="g" aria-hidden="true">G</span>
+      <span>Lanjutkan dengan Google</span>
+    </button>
+
+    <div class="divider"><span>atau pakai email</span></div>
+
+    <div class="seg" role="group" aria-label="Masuk atau daftar">
+      <button type="button" data-mode="login" aria-pressed="true">Masuk</button>
+      <button type="button" data-mode="signup" aria-pressed="false">Daftar</button>
+    </div>
+
+    <form id="authform" novalidate>
+      <div class="field">
+        <label for="email">Email</label>
+        <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="nama@email.com">
+      </div>
+      <div class="field">
+        <label for="pass">Kata sandi</label>
+        <input id="pass" type="password" autocomplete="current-password" placeholder="Minimal 6 karakter">
+      </div>
+      <div class="authmsg" id="authmsg" role="alert"></div>
+      <button class="submit authsubmit" id="authsubmit" type="submit">Masuk</button>
+    </form>
+    <button type="button" class="textbtn" id="forgot">Lupa kata sandi?</button>
+  </div>
+</main>
+
+<!-- Aplikasi -->
+<div class="wrap" id="app" hidden>
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--ink)"/><path d="M11 21 L21 11 M21 11 H14 M21 11 V18" stroke="var(--in)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>InOut</span>
+    </div>
+    <div class="who">
+      <span class="chip" id="who"></span>
+      <button type="button" class="linkbtn small" id="logout">Keluar</button>
+    </div>
+  </header>
+
+  <nav class="month" aria-label="Pilih bulan">
+    <button class="iconbtn" id="prev" aria-label="Bulan sebelumnya">‹</button>
+    <div class="lbl" id="mlabel" aria-live="polite"></div>
+    <button class="iconbtn" id="next" aria-label="Bulan berikutnya">›</button>
+  </nav>
+
+  <section class="card summary" aria-label="Ringkasan bulan ini">
+    <div class="bal">
+      <div class="k">Saldo bulan ini</div>
+      <div class="v" id="bal">Rp 0</div>
+      <div class="all" id="all"></div>
+    </div>
+    <div class="flows">
+      <div class="flow in"><div class="k">Pemasukan</div><div class="v" id="vin">Rp 0</div></div>
+      <div class="flow out"><div class="k">Pengeluaran</div><div class="v" id="vout">Rp 0</div></div>
+    </div>
+    <div class="ratio">
+      <div class="bar"><i id="rbar" style="width:0%"></i></div>
+      <p id="rtxt"></p>
+    </div>
+  </section>
+
+  <div class="main">
+    <section class="card" style="grid-area:form" aria-label="Catat transaksi">
+      <h2>Catat transaksi</h2>
+      <form id="f" data-type="out" novalidate>
+        <div class="seg" role="group" aria-label="Jenis transaksi">
+          <button type="button" data-t="out" aria-pressed="true">Pengeluaran</button>
+          <button type="button" data-t="in" aria-pressed="false">Pemasukan</button>
+        </div>
+        <div class="field">
+          <label for="amt">Jumlah</label>
+          <div class="money"><span>Rp</span><input id="amt" inputmode="numeric" autocomplete="off" placeholder="0"></div>
+        </div>
+        <div class="field">
+          <label for="cat">Kategori</label>
+          <select id="cat"></select>
+        </div>
+        <div class="field">
+          <label for="note">Catatan</label>
+          <input id="note" maxlength="80" autocomplete="off" placeholder="Contoh: makan siang warteg">
+        </div>
+        <div class="field">
+          <label for="dt">Tanggal</label>
+          <input id="dt" type="date">
+        </div>
+        <div class="err" id="err" role="alert"></div>
+        <button class="submit" id="submit" type="submit">Catat pengeluaran</button>
+      </form>
+    </section>
+
+    <section class="card" style="grid-area:list" aria-label="Daftar transaksi">
+      <div class="listhead">
+        <h2>Transaksi</h2>
+        <div class="filters" role="group" aria-label="Saring transaksi">
+          <button type="button" data-f="all" aria-pressed="true">Semua</button>
+          <button type="button" data-f="in" aria-pressed="false">Masuk</button>
+          <button type="button" data-f="out" aria-pressed="false">Keluar</button>
+        </div>
+      </div>
+      <div id="list"></div>
+      <div id="samplebar" hidden><button type="button" class="linkbtn" id="clearsample">Hapus semua data contoh</button></div>
+    </section>
+
+    <section class="card" style="grid-area:break" aria-label="Pengeluaran per kategori">
+      <h2>Pengeluaran per kategori</h2>
+      <div class="brk" id="brk"></div>
+    </section>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
