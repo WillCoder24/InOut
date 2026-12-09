@@ -1,10 +1,6 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {
-  getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup,
-  createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
+
+const FB = "https://www.gstatic.com/firebasejs/10.12.2/";
 
 const $ = (id) => document.getElementById(id);
 const CATS = {
@@ -23,14 +19,37 @@ function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.
 let toastTimer = null;
 function toast(t) { const n = $("toast"); n.textContent = t; n.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { n.hidden = true; }, 2800); }
 
-const configured = firebaseConfig.apiKey && !String(firebaseConfig.apiKey).startsWith("ISI");
-if (!configured) {
-  $("setup").hidden = false;
-} else {
-  start();
+function fatal(msg) {
+  const b = $("boot");
+  if (!b) return;
+  b.hidden = false;
+  $("bootmsg").textContent = msg;
 }
 
-function start() {
+const configured = firebaseConfig.apiKey && !String(firebaseConfig.apiKey).startsWith("ISI");
+if (!configured) {
+  $("boot").hidden = true;
+  $("setup").hidden = false;
+} else {
+  start().catch((err) => {
+    console.error(err);
+    fatal("Aplikasi gagal dimuat: " + (err && err.message ? err.message : err));
+  });
+}
+
+async function start() {
+  const [appM, authM, fsM] = await Promise.all([
+    import(FB + "firebase-app.js"),
+    import(FB + "firebase-auth.js"),
+    import(FB + "firebase-firestore.js")
+  ]);
+  const { initializeApp } = appM;
+  const {
+    getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup,
+    createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut
+  } = authM;
+  const { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot } = fsM;
+
   const app = initializeApp(firebaseConfig);
   const auth = getAuth(app);
   const db = getFirestore(app);
@@ -103,6 +122,7 @@ function start() {
   $("logout").addEventListener("click", () => signOut(auth));
 
   onAuthStateChanged(auth, (user) => {
+    $("boot").hidden = true;
     if (unsub) { unsub(); unsub = null; }
     if (user) {
       uid = user.uid; tx = []; loaded = false;

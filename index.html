@@ -12,6 +12,32 @@
 </head>
 <body>
 
+<!-- Layar muat: selalu ada pesan jika sesuatu gagal -->
+<main class="auth" id="boot">
+  <div class="card authcard">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--ink)"/><path d="M11 21 L21 11 M21 11 H14 M21 11 V18" stroke="var(--in)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>InOut</span>
+    </div>
+    <p class="muted" id="bootmsg">Memuat…</p>
+    <noscript><p class="muted">InOut membutuhkan JavaScript. Aktifkan JavaScript di browser.</p></noscript>
+  </div>
+</main>
+<script>
+  /* Skrip klasik: tetap jalan walau skrip modul gagal dimuat */
+  (function () {
+    function show(msg) {
+      var b = document.getElementById("boot"), m = document.getElementById("bootmsg");
+      if (b && !b.hidden && m) m.textContent = msg;
+    }
+    window.addEventListener("error", function (e) { show("Terjadi kesalahan: " + (e.message || "tidak diketahui")); });
+    window.addEventListener("unhandledrejection", function (e) { show("Terjadi kesalahan: " + (e.reason && e.reason.message || e.reason)); });
+    setTimeout(function () {
+      show("Aplikasi belum bisa dimuat. Periksa koneksi internet, lalu muat ulang. Jika tetap gagal, pastikan semua file (app.js, firebase-config.js, style.css) sudah ada di repositori dan nama filenya persis sama.");
+    }, 8000);
+  })();
+</script>
+
 <!-- Pemberitahuan jika firebase-config.js belum diisi -->
 <main class="auth" id="setup" hidden>
   <div class="card authcard">
