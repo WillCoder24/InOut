@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<script>try{var th=localStorage.getItem("inout.theme");if(th==="light"||th==="dark")document.documentElement.setAttribute("data-theme",th)}catch(e){}</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -49,6 +50,7 @@
 <!-- Layar masuk -->
 <main class="auth" id="auth" hidden>
   <div class="authcard card">
+    <button type="button" class="iconbtn gear-abs" data-open-settings aria-label="Pengaturan"><svg class="ico" aria-hidden="true"><use href="#i-gear"/></svg></button>
     <div class="brand">
       <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--ink)"/><path d="M11 21 L21 11 M21 11 H14 M21 11 V18" stroke="var(--in)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span>InOut</span>
@@ -94,6 +96,7 @@
     <div class="who">
       <span class="chip" id="who"></span>
       <button type="button" class="linkbtn small" id="logout">Keluar</button>
+      <button type="button" class="iconbtn" data-open-settings aria-label="Pengaturan"><svg class="ico" aria-hidden="true"><use href="#i-gear"/></svg></button>
     </div>
   </header>
 
@@ -164,7 +167,58 @@
   </div>
 </div>
 
+<div class="sheet" id="sheet" hidden>
+  <div class="sheetbg" data-close></div>
+  <section class="panel card" id="panel" role="dialog" aria-modal="true" aria-labelledby="sheettitle" tabindex="-1">
+    <div class="panelhead">
+      <h2 id="sheettitle">Pengaturan</h2>
+      <button type="button" class="iconbtn" data-close aria-label="Tutup pengaturan">✕</button>
+    </div>
+
+    <div class="group">
+      <h3>Tema</h3>
+      <div class="seg seg3" role="group" aria-label="Pilih tema">
+        <button type="button" data-theme-opt="light" aria-pressed="false">Terang</button>
+        <button type="button" data-theme-opt="dark" aria-pressed="false">Gelap</button>
+        <button type="button" data-theme-opt="system" aria-pressed="true">Ikuti sistem</button>
+      </div>
+    </div>
+
+    <details class="group policy">
+      <summary>Kebijakan privasi</summary>
+      <div class="body">
+        <p class="upd">Diperbarui 10 Desember 2026</p>
+        <p><strong>Data yang disimpan.</strong> Alamat email (serta nama profil jika kamu masuk dengan Google) untuk akunmu, dan transaksi yang kamu catat: jenis, jumlah, catatan, dan tanggal.</p>
+        <p><strong>Tempat penyimpanan.</strong> Data disimpan di layanan Google Firebase (Authentication dan Cloud Firestore) dan dikirim lewat koneksi terenkripsi (HTTPS). Aturan keamanan database membuat setiap akun hanya bisa membaca dan mengubah datanya sendiri.</p>
+        <p><strong>Akses pembuat.</strong> Pembuat aplikasi mengelola proyek Firebase, jadi secara teknis bisa melihat data di konsol Firebase. Data tidak dijual atau dibagikan ke pihak lain.</p>
+        <p><strong>Di perangkatmu.</strong> Browser menyimpan pilihan tema, mode tampilan, dan sesi loginmu.</p>
+        <p><strong>Tanpa iklan dan pelacak.</strong> Aplikasi ini tidak memasang iklan atau analitik.</p>
+        <p><strong>Hapus data.</strong> Kamu bisa menghapus transaksi langsung di aplikasi. Untuk menghapus akun beserta seluruh datanya, kirim email ke willdanarsenio20@gmail.com.</p>
+      </div>
+    </details>
+
+    <div class="group">
+      <h3>Kredit</h3>
+      <p class="credit">Willdan Arsenio R.</p>
+    </div>
+
+    <div class="group">
+      <h3>Hubungi pembuat</h3>
+      <div class="contact">
+        <a href="https://wa.me/62895808022080" target="_blank" rel="noopener noreferrer"><span class="lbl">WhatsApp</span><span class="val">+62 895-8080-22080</span></a>
+        <a href="https://www.facebook.com/share/1CWHzSNKU2/" target="_blank" rel="noopener noreferrer"><span class="lbl">Facebook</span><span class="val">Buka profil</span></a>
+        <a href="mailto:willdanarsenio20@gmail.com"><span class="lbl">Email</span><span class="val">willdanarsenio20@gmail.com</span></a>
+      </div>
+    </div>
+  </section>
+</div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+</svg>
+
 <div class="toast" id="toast" role="status" hidden></div>
+<script src="settings.js" defer></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>
