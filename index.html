@@ -97,7 +97,12 @@
     </div>
   </header>
 
-  <nav class="month" aria-label="Pilih bulan">
+  <div class="seg scope" role="group" aria-label="Mode tampilan">
+    <button type="button" data-scope="month" aria-pressed="true">Bulanan</button>
+    <button type="button" data-scope="all" aria-pressed="false">Semua waktu</button>
+  </div>
+
+  <nav class="month" id="mnav" aria-label="Pilih bulan">
     <button class="iconbtn" id="prev" aria-label="Bulan sebelumnya">‹</button>
     <div class="lbl" id="mlabel" aria-live="polite"></div>
     <button class="iconbtn" id="next" aria-label="Bulan berikutnya">›</button>
@@ -105,7 +110,7 @@
 
   <section class="card summary" aria-label="Ringkasan bulan ini">
     <div class="bal">
-      <div class="k">Saldo bulan ini</div>
+      <div class="k" id="blabel">Saldo bulan ini</div>
       <div class="v" id="bal">Rp 0</div>
       <div class="all" id="all"></div>
     </div>
@@ -132,12 +137,8 @@
           <div class="money"><span>Rp</span><input id="amt" inputmode="numeric" autocomplete="off" placeholder="0"></div>
         </div>
         <div class="field">
-          <label for="cat">Kategori</label>
-          <select id="cat"></select>
-        </div>
-        <div class="field">
-          <label for="note">Catatan</label>
-          <input id="note" maxlength="80" autocomplete="off" placeholder="Contoh: makan siang warteg">
+          <label for="note">Catatan (wajib)</label>
+          <input id="note" maxlength="80" autocomplete="off" required aria-required="true" placeholder="Contoh: makan siang warteg">
         </div>
         <div class="field">
           <label for="dt">Tanggal</label>
@@ -159,11 +160,6 @@
       </div>
       <div id="list"></div>
       <div id="samplebar" hidden><button type="button" class="linkbtn" id="clearsample">Hapus semua data contoh</button></div>
-    </section>
-
-    <section class="card" style="grid-area:break" aria-label="Pengeluaran per kategori">
-      <h2>Pengeluaran per kategori</h2>
-      <div class="brk" id="brk"></div>
     </section>
   </div>
 </div>

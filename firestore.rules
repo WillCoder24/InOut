@@ -8,7 +8,9 @@ service cloud.firestore {
         && request.resource.data.amount is number
         && request.resource.data.amount > 0
         && request.resource.data.type in ['in', 'out']
-        && request.resource.data.date is string;
+        && request.resource.data.date is string
+        && request.resource.data.note is string
+        && request.resource.data.note.size() > 0;
     }
   }
 }

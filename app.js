@@ -3,10 +3,6 @@ import { firebaseConfig } from "./firebase-config.js";
 const FB = "https://www.gstatic.com/firebasejs/10.12.2/";
 
 const $ = (id) => document.getElementById(id);
-const CATS = {
-  out: ["Makan & minum", "Transportasi", "Belanja", "Tagihan", "Hiburan", "Kesehatan", "Pendidikan", "Lainnya"],
-  in: ["Gaji", "Usaha", "Bonus", "Hadiah", "Lainnya"]
-};
 const MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 const rp = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 });
 const num = new Intl.NumberFormat("id-ID");
@@ -55,7 +51,8 @@ async function start() {
   const db = getFirestore(app);
 
   const now = new Date();
-  const view = { y: now.getFullYear(), m: now.getMonth() + 1, filter: "all" };
+  const view = { y: now.getFullYear(), m: now.getMonth() + 1, filter: "all", scope: "month" };
+  try { if (localStorage.getItem("inout.scope") === "all") view.scope = "all"; } catch (e) {}
   let formType = "out", tx = [], loaded = false, uid = null, unsub = null, armed = null, mode = "login";
 
   /* ---------- login ---------- */
@@ -156,24 +153,34 @@ async function start() {
   const ymKey = () => view.y + "-" + pad(view.m);
 
   function render() {
+    const monthly = view.scope === "month";
     $("mlabel").textContent = MONTHS[view.m - 1] + " " + view.y;
+    $("mnav").hidden = !monthly;
+    document.querySelectorAll("[data-scope]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.scope === view.scope ? "true" : "false"));
+    $("blabel").textContent = monthly ? "Saldo bulan ini" : "Saldo semua waktu";
     const all = tx.filter(valid), key = ymKey();
     const month = all.filter((t) => t.date.slice(0, 7) === key);
+    const scoped = monthly ? month : all;
+    const period = monthly ? "bulan ini" : "sepanjang waktu";
     let tin = 0, tout = 0, tall = 0;
-    month.forEach((t) => { if (t.type === "in") tin += t.amount; else tout += t.amount; });
+    scoped.forEach((t) => { if (t.type === "in") tin += t.amount; else tout += t.amount; });
     all.forEach((t) => { tall += t.type === "in" ? t.amount : -t.amount; });
     const bal = tin - tout, b = $("bal");
     b.textContent = (bal < 0 ? "−" : "") + money(Math.abs(bal));
     b.className = "v" + (bal < 0 ? " neg" : "");
     $("vin").textContent = money(tin); $("vout").textContent = money(tout);
-    $("all").textContent = all.length ? "Saldo semua bulan: " + (tall < 0 ? "−" : "") + money(Math.abs(tall)) : "";
+    if (!all.length) $("all").textContent = "";
+    else if (monthly) $("all").textContent = "Saldo semua waktu: " + (tall < 0 ? "−" : "") + money(Math.abs(tall));
+    else {
+      const first = all.reduce((a, t) => (t.date < a ? t.date : a), all[0].date).split("-");
+      $("all").textContent = all.length + " transaksi sejak " + MONTHS[+first[1] - 1] + " " + first[0];
+    }
     $("rbar").style.width = (tin > 0 ? Math.min(100, Math.round(tout / tin * 100)) : (tout > 0 ? 100 : 0)) + "%";
     const rt = $("rtxt");
-    if (tin > 0) rt.textContent = tout > tin ? "Pengeluaran melebihi pemasukan bulan ini." : "Terpakai " + Math.round(tout / tin * 100) + "% dari pemasukan.";
-    else if (tout > 0) rt.textContent = "Belum ada pemasukan bulan ini.";
-    else rt.textContent = "Belum ada transaksi bulan ini.";
-    renderList(all, month);
-    renderBreak(month, tout);
+    if (tin > 0) rt.textContent = tout > tin ? "Pengeluaran melebihi pemasukan " + period + "." : "Terpakai " + Math.round(tout / tin * 100) + "% dari pemasukan.";
+    else if (tout > 0) rt.textContent = "Belum ada pemasukan " + period + ".";
+    else rt.textContent = "Belum ada transaksi " + period + ".";
+    renderList(all, scoped);
     $("samplebar").hidden = !all.some((t) => t.sample);
   }
 
@@ -193,7 +200,8 @@ async function start() {
     if (!rows.length) {
       const e = el("div", "empty");
       e.appendChild(el("strong", null, "Tidak ada transaksi"));
-      e.appendChild(el("span", null, view.filter === "all" ? "Bulan ini masih kosong." : "Tidak ada transaksi dengan filter ini bulan ini."));
+      const where = view.scope === "all" ? "" : " bulan ini";
+      e.appendChild(el("span", null, view.filter === "all" ? "Belum ada transaksi" + where + "." : "Tidak ada transaksi dengan filter ini" + where + "."));
       box.appendChild(e); return;
     }
     rows.sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : (b.ts || 0) - (a.ts || 0));
@@ -201,13 +209,17 @@ async function start() {
     rows.forEach((t) => {
       if (t.date !== last) {
         last = t.date; const p = t.date.split("-");
-        box.appendChild(el("div", "day", new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "short" })));
+        box.appendChild(el("div", "day", new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString("id-ID", Object.assign({ weekday: "long", day: "numeric", month: "short" }, view.scope === "all" ? { year: "numeric" } : {}))));
       }
       const r = el("div", "row"), m = el("div");
       m.appendChild(el("div", "t", t.note || t.cat || "Tanpa catatan"));
-      const s = el("div", "s"); s.appendChild(el("span", null, t.cat || ""));
-      if (t.sample) s.appendChild(el("span", "tag", "contoh"));
-      m.appendChild(s); r.appendChild(m);
+      if (t.cat || t.sample) {
+        const s = el("div", "s");
+        if (t.cat) s.appendChild(el("span", null, t.cat));
+        if (t.sample) s.appendChild(el("span", "tag", "contoh"));
+        m.appendChild(s);
+      }
+      r.appendChild(m);
       r.appendChild(el("div", "amt " + t.type, (t.type === "in" ? "+" : "−") + money(t.amount)));
       const del = el("button", "del" + (armed === t.id ? " armed" : ""), armed === t.id ? "Yakin?" : "Hapus");
       del.type = "button"; del.setAttribute("aria-label", "Hapus transaksi " + (t.note || t.cat || ""));
@@ -220,30 +232,11 @@ async function start() {
     });
   }
 
-  function renderBreak(month, tout) {
-    const box = $("brk"); box.textContent = "";
-    const map = {};
-    month.forEach((t) => { if (t.type === "out") { const c = t.cat || "Lainnya"; map[c] = (map[c] || 0) + t.amount; } });
-    const keys = Object.keys(map).sort((a, b) => map[b] - map[a]);
-    if (!keys.length) { const p = el("p", null, "Belum ada pengeluaran bulan ini."); p.style.color = "var(--muted)"; box.appendChild(p); return; }
-    keys.forEach((c) => {
-      const p = Math.round(map[c] / tout * 100), w = el("div"), l = el("div", "l");
-      l.appendChild(el("span", null, c)); l.appendChild(el("span", null, money(map[c]) + " · " + p + "%"));
-      const tr = el("div", "track"), i = document.createElement("i"); i.style.width = p + "%"; tr.appendChild(i);
-      w.appendChild(l); w.appendChild(tr); box.appendChild(w);
-    });
-  }
-
   /* ---------- form ---------- */
-  function fillCats() {
-    const s = $("cat"); s.textContent = "";
-    CATS[formType].forEach((c) => { const o = document.createElement("option"); o.value = c; o.textContent = c; s.appendChild(o); });
-  }
   function setType(t) {
     formType = t; $("f").setAttribute("data-type", t);
     document.querySelectorAll("[data-t]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.t === t ? "true" : "false"));
     $("submit").textContent = t === "in" ? "Catat pemasukan" : "Catat pengeluaran";
-    fillCats();
   }
   document.querySelectorAll("[data-t]").forEach((b) => b.addEventListener("click", () => setType(b.dataset.t)));
   document.querySelectorAll("[data-f]").forEach((b) => b.addEventListener("click", () => {
@@ -259,10 +252,12 @@ async function start() {
     e.preventDefault();
     const amount = parseAmt($("amt").value);
     if (!amount) { $("err").textContent = "Isi jumlah lebih dari nol."; $("amt").focus(); return; }
+    const note = $("note").value.trim().slice(0, 80);
+    if (!note) { $("err").textContent = "Isi catatan dulu, misalnya untuk apa uang ini."; $("note").focus(); return; }
     if (!loaded) { $("err").textContent = "Tunggu sebentar, data masih dimuat."; return; }
     $("err").textContent = "";
     const date = $("dt").value || todayStr();
-    const t = { id: newId(), type: formType, amount, cat: $("cat").value, note: $("note").value.trim().slice(0, 80), date, ts: Date.now() };
+    const t = { id: newId(), type: formType, amount, note, date, ts: Date.now() };
     const btn = $("submit"); btn.disabled = true;
     const ok = await saveTx(t);
     btn.disabled = false;
@@ -272,6 +267,11 @@ async function start() {
       render(); toast(formType === "in" ? "Pemasukan tercatat" : "Pengeluaran tercatat"); $("amt").focus();
     }
   });
+  document.querySelectorAll("[data-scope]").forEach((b) => b.addEventListener("click", () => {
+    view.scope = b.dataset.scope;
+    try { localStorage.setItem("inout.scope", view.scope); } catch (e) {}
+    render();
+  }));
   $("prev").addEventListener("click", () => { view.m--; if (view.m < 1) { view.m = 12; view.y--; } render(); });
   $("next").addEventListener("click", () => { view.m++; if (view.m > 12) { view.m = 1; view.y++; } render(); });
 
@@ -287,7 +287,7 @@ async function start() {
     const btn = $("sample"); if (btn) btn.disabled = true;
     for (let i = 0; i < S.length; i++) {
       const s = S[i], day = Math.max(1, today - s[4]);
-      const ok = await saveTx({ id: newId(), type: s[0], amount: s[1], cat: s[2], note: s[3], date: y + "-" + pad(m) + "-" + pad(day), ts: Date.now() + i, sample: true });
+      const ok = await saveTx({ id: newId(), type: s[0], amount: s[1], note: s[3], date: y + "-" + pad(m) + "-" + pad(day), ts: Date.now() + i, sample: true });
       if (!ok) break;
     }
     view.y = y; view.m = m; render();

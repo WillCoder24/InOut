@@ -52,6 +52,7 @@ code{background:var(--surface2);padding:1px 6px;border-radius:6px}
 .textbtn{border:0;background:transparent;color:var(--muted);cursor:pointer;text-decoration:underline;justify-self:center;padding:6px}
 .textbtn:hover{color:var(--ink)}
 .authcard .field{margin-top:12px}
+.scope{max-width:420px;width:100%}
 
 /* ringkasan */
 .summary{display:grid;gap:16px}
@@ -67,9 +68,9 @@ code{background:var(--surface2);padding:1px 6px;border-radius:6px}
 .ratio .bar{height:8px;border-radius:99px;background:var(--surface2);overflow:hidden}
 .ratio .bar i{display:block;height:100%;background:var(--out);border-radius:99px}
 .ratio p{margin-top:6px;font-size:13px;color:var(--muted)}
-.main{display:grid;gap:16px;grid-template-areas:"form" "list" "break"}
+.main{display:grid;gap:16px;grid-template-areas:"form" "list"}
 @media (min-width:820px){
-  .main{grid-template-columns:minmax(0,340px) minmax(0,1fr);grid-template-areas:"form list" "break list";align-items:start}
+  .main{grid-template-columns:minmax(0,340px) minmax(0,1fr);grid-template-areas:"form list";align-items:start}
   .summary{grid-template-columns:1.1fr 1.4fr;align-items:center}
   .summary .ratio{grid-column:1 / -1}
 }
