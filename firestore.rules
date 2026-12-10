@@ -1,7 +1,8 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Setiap pengguna hanya bisa membaca dan menulis transaksinya sendiri.
+
+    // Transaksi: setiap pengguna hanya bisa membaca dan menulis miliknya sendiri.
     match /users/{uid}/transactions/{id} {
       allow read, delete: if request.auth != null && request.auth.uid == uid;
       allow create, update: if request.auth != null && request.auth.uid == uid
@@ -11,6 +12,25 @@ service cloud.firestore {
         && request.resource.data.date is string
         && request.resource.data.note is string
         && request.resource.data.note.size() > 0;
+    }
+
+    // Anggaran bulanan.
+    match /users/{uid}/settings/budget {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0;
+    }
+
+    // Dompet dan saldo awal.
+    match /users/{uid}/wallets/{id} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 24
+        && request.resource.data.initial is number
+        && request.resource.data.initial >= 0;
     }
   }
 }

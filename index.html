@@ -34,7 +34,7 @@
     window.addEventListener("error", function (e) { show("Terjadi kesalahan: " + (e.message || "tidak diketahui")); });
     window.addEventListener("unhandledrejection", function (e) { show("Terjadi kesalahan: " + (e.reason && e.reason.message || e.reason)); });
     setTimeout(function () {
-      show("Aplikasi belum bisa dimuat. Periksa koneksi internet, lalu muat ulang. Jika tetap gagal, pastikan semua file (app.js, firebase-config.js, style.css) sudah ada di repositori dan nama filenya persis sama.");
+      show("Aplikasi belum bisa dimuat. Periksa koneksi internet, lalu muat ulang. Jika tetap gagal, pastikan semua file (app.js, extras.js, settings.js, firebase-config.js, style.css) sudah ada di repositori dan nama filenya persis sama.");
     }, 8000);
   })();
 </script>
@@ -127,9 +127,35 @@
     </div>
   </section>
 
+  <section class="card" id="budgetcard" aria-label="Anggaran bulanan" hidden>
+    <div class="bhead">
+      <h2>Anggaran bulan ini</h2>
+      <button type="button" class="linkbtn small" id="bedit">Tetapkan</button>
+    </div>
+    <div id="bview"></div>
+    <form id="bform" hidden novalidate>
+      <label for="bamt" class="sr">Batas pengeluaran per bulan</label>
+      <div class="money"><span>Rp</span><input id="bamt" inputmode="numeric" autocomplete="off" placeholder="Batas per bulan, misal 3.000.000"></div>
+      <div class="err" id="berr" role="alert"></div>
+      <div class="brow">
+        <button class="submit" type="submit">Simpan anggaran</button>
+        <button type="button" class="linkbtn" id="bcancel">Batal</button>
+        <button type="button" class="linkbtn danger" id="bdel" hidden>Hapus anggaran</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card" id="walletcard" aria-label="Dompet" hidden>
+    <div class="bhead">
+      <h2>Dompet</h2>
+      <button type="button" class="linkbtn small" id="wmanage">Kelola</button>
+    </div>
+    <div id="wview"></div>
+  </section>
+
   <div class="main">
     <section class="card" style="grid-area:form" aria-label="Catat transaksi">
-      <h2>Catat transaksi</h2>
+      <h2 id="formtitle">Catat transaksi</h2>
       <form id="f" data-type="out" novalidate>
         <div class="seg" role="group" aria-label="Jenis transaksi">
           <button type="button" data-t="out" aria-pressed="true">Pengeluaran</button>
@@ -138,6 +164,10 @@
         <div class="field">
           <label for="amt">Jumlah</label>
           <div class="money"><span>Rp</span><input id="amt" inputmode="numeric" autocomplete="off" placeholder="0"></div>
+        </div>
+        <div class="field" id="wfield" hidden>
+          <label for="wsel">Dompet</label>
+          <select id="wsel"></select>
         </div>
         <div class="field">
           <label for="note">Catatan (wajib)</label>
@@ -149,6 +179,7 @@
         </div>
         <div class="err" id="err" role="alert"></div>
         <button class="submit" id="submit" type="submit">Catat pengeluaran</button>
+        <button type="button" class="linkbtn" id="cancel" hidden style="width:100%">Batal ubah</button>
       </form>
     </section>
 
@@ -161,10 +192,25 @@
           <button type="button" data-f="out" aria-pressed="false">Keluar</button>
         </div>
       </div>
+      <div class="tools">
+        <input id="q" type="search" autocomplete="off" aria-label="Cari transaksi" placeholder="Cari catatan, #label, atau jumlah">
+        <button type="button" class="linkbtn small" id="export">Ekspor CSV</button>
+      </div>
       <div id="list"></div>
       <div id="samplebar" hidden><button type="button" class="linkbtn" id="clearsample">Hapus semua data contoh</button></div>
     </section>
   </div>
+
+  <section class="card" id="trendcard" aria-label="Tren bulanan" hidden>
+    <h2>Pemasukan dan pengeluaran per bulan</h2>
+    <p class="muted sub" id="trendsub"></p>
+    <div id="trend"></div>
+  </section>
+
+  <section class="card" id="insightcard" aria-label="Ke mana uangnya" hidden>
+    <h2>Ke mana uangnya</h2>
+    <div id="insight"></div>
+  </section>
 </div>
 
 <div class="sheet" id="sheet" hidden>
@@ -216,6 +262,17 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
 </svg>
+
+<div class="sheet" id="modal" hidden>
+  <div class="sheetbg" data-mclose></div>
+  <section class="panel card" id="mpanel" role="dialog" aria-modal="true" aria-labelledby="mtitle" tabindex="-1">
+    <div class="panelhead">
+      <h2 id="mtitle"></h2>
+      <button type="button" class="iconbtn" data-mclose aria-label="Tutup">✕</button>
+    </div>
+    <div id="mbody"></div>
+  </section>
+</div>
 
 <div class="toast" id="toast" role="status" hidden></div>
 <script src="settings.js" defer></script>
