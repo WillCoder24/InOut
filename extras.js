@@ -64,6 +64,41 @@ export function monthSeries(all, endKey, count) {
   return out;
 }
 
+/* ---------- transaksi berulang ---------- */
+const ymOf = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1);
+
+/* Bulan mulai: kalau tanggalnya sudah lewat bulan ini, mulai bulan depan. */
+export function recurringStart(day, today) {
+  return day < today.getDate() ? addMonths(ymOf(today), 1) : ymOf(today);
+}
+
+/* Daftar bulan yang jatuh tempo dan belum dicatat. rec: {day, start, last}. */
+export function recurringDue(rec, today) {
+  const nowKey = ymOf(today), out = [];
+  let k = rec.last ? addMonths(rec.last, 1) : rec.start, guard = 0;
+  while (k <= nowKey && guard++ < 36) {
+    const dim = new Date(+k.slice(0, 4), +k.slice(5, 7), 0).getDate();
+    const d = Math.min(rec.day, dim);
+    if (k === nowKey && d > today.getDate()) break;
+    out.push({ key: k, date: k + "-" + pad(d) });
+    k = addMonths(k, 1);
+  }
+  return out;
+}
+
+/* ---------- target tabungan ---------- */
+/* Setoran per bulan yang dibutuhkan; null jika tanpa tenggat, "lewat" jika tenggat sudah lewat. */
+export function monthlyNeed(goal, today) {
+  const rest = goal.target - goal.saved;
+  if (rest <= 0 || !goal.deadline) return null;
+  const p = goal.deadline.split("-");
+  const dl = new Date(+p[0], +p[1] - 1, +p[2]);
+  const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  if (dl < t0) return "lewat";
+  const months = Math.max(1, Math.ceil((dl - t0) / (30.44 * 86400000)));
+  return Math.ceil(rest / months);
+}
+
 /* ---------- CSV ---------- */
 export function csvCell(v) {
   let s = String(v == null ? "" : v);

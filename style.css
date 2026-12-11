@@ -82,6 +82,24 @@ code{background:var(--surface2);padding:1px 6px;border-radius:6px}
 .linkbtn.danger{color:var(--out)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
+/* hutang, tabungan, berulang */
+.quick{display:flex;gap:8px;flex-wrap:wrap}
+.chipbtn{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:10px 14px;min-height:44px;cursor:pointer;font-weight:500}
+.chipbtn:hover{background:var(--surface2)}
+.pillrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sumgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px}
+.sumbox{border-radius:12px;padding:10px 12px;min-width:0}
+.sumbox .k{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.sumbox .v{font:600 clamp(15px,4.4vw,19px)/1.2 var(--font-head);font-variant-numeric:tabular-nums;margin-top:2px;overflow-wrap:anywhere}
+.sumbox.debt{background:var(--out-soft)} .sumbox.debt .v{color:var(--out)}
+.sumbox.recv{background:var(--in-soft)} .sumbox.recv .v{color:var(--in)}
+.payrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:end}
+.payrow .field{margin-top:0}
+.payrow .linkbtn{margin:0;min-height:44px}
+.mhead{font:600 12px/1.3 var(--font-body);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin:18px 0 4px}
+.mdetails summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--muted)}
+.dim{opacity:.7}
+
 /* pencarian, dompet, insight */
 .tools{display:flex;gap:8px;align-items:center;margin:8px 0 4px}
 .tools input{flex:1;min-width:0}

@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>InOut</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0B7A5A">
 <meta name="description" content="InOut: catat pemasukan dan pengeluaran harian.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -152,6 +156,13 @@
     </div>
     <div id="wview"></div>
   </section>
+
+  <div class="quick" id="quick" hidden>
+    <button type="button" class="chipbtn" id="qrec">Transaksi berulang</button>
+    <button type="button" class="chipbtn" id="qdebt">Hutang dan piutang</button>
+    <button type="button" class="chipbtn" id="qgoal">Target tabungan</button>
+    <button type="button" class="chipbtn" id="qxfer" hidden>Transfer dompet</button>
+  </div>
 
   <div class="main">
     <section class="card" style="grid-area:form" aria-label="Catat transaksi">

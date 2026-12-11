@@ -1,5 +1,5 @@
 import { firebaseConfig } from "./firebase-config.js";
-import { tagTotals, topExpenses, monthSeries, monthDiff, buildCsv, renderTrend } from "./extras.js";
+import { tagTotals, topExpenses, monthSeries, monthDiff, buildCsv, renderTrend, addMonths, recurringStart, recurringDue, monthlyNeed } from "./extras.js";
 
 const FB = "https://www.gstatic.com/firebasejs/10.12.2/";
 
@@ -45,11 +45,20 @@ async function start() {
     getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup,
     createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut
   } = authM;
-  const { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot } = fsM;
+  const { getFirestore, collection, doc, onSnapshot } = fsM;
+  // Saat offline, setDoc/deleteDoc baru selesai setelah server membalas. Datanya sudah tersimpan
+  // di HP dan akan terkirim sendiri; jadi tampilan tidak perlu menunggu terlalu lama.
+  const soon = (p) => Promise.race([p, new Promise((r) => setTimeout(r, 1500))]);
+  const setDoc = (r, d) => soon(fsM.setDoc(r, d));
+  const deleteDoc = (r) => soon(fsM.deleteDoc(r));
 
   const app = initializeApp(firebaseConfig);
   const auth = getAuth(app);
-  const db = getFirestore(app);
+  let db;
+  try {
+    // Simpan data di penyimpanan HP: tetap bisa dibuka dan dicatat saat offline, lalu terkirim saat online.
+    db = fsM.initializeFirestore(app, { localCache: fsM.persistentLocalCache({ tabManager: fsM.persistentMultipleTabManager() }) });
+  } catch (e) { db = getFirestore(app); }
 
   const now = new Date();
   const view = { y: now.getFullYear(), m: now.getMonth() + 1, filter: "all", scope: "month" };
@@ -58,6 +67,7 @@ async function start() {
   let editingId = null, budget = undefined, budgetEditing = false, budgetDelArmed = false;
   const MAIN = "main";
   let wallets = [], formWallet = MAIN, query = "", wsig = "", modalRender = null, modalFocus = null, resizeRaf = 0;
+  let xfers = [], recs = [], debts = [], goals = [], recLoaded = false, recBusy = false;
 
   /* ---------- login ---------- */
   const AUTH_ERR = {
@@ -128,12 +138,13 @@ async function start() {
     if (user) {
       uid = user.uid; tx = []; loaded = false; budget = undefined; budgetEditing = false; editingId = null;
       wallets = []; formWallet = MAIN; query = ""; $("q").value = "";
+      xfers = []; recs = []; debts = []; goals = []; recLoaded = false; recBusy = false;
       $("who").textContent = user.email || user.displayName || "Akunku";
       $("auth").hidden = true; $("app").hidden = false;
       resetForm();
       render();
       unsubs.push(onSnapshot(collection(db, "users", uid, "transactions"), (snap) => {
-        tx = snap.docs.map((d) => d.data()); loaded = true; render();
+        tx = snap.docs.map((d) => d.data()); loaded = true; render(); runRecurring();
       }, () => {
         loaded = true; render(); toast("Data tidak bisa dimuat. Periksa aturan Firestore.");
       }));
@@ -152,8 +163,37 @@ async function start() {
         wallets = []; render();
         toast("Dompet belum bisa dimuat. Perbarui aturan Firestore (lihat README).", 5000);
       }));
+      unsubs.push(onSnapshot(collection(db, "users", uid, "transfers"), (snap) => {
+        xfers = snap.docs.map((d) => d.data()).filter((x) => x && x.id && typeof x.amount === "number" && x.from && x.to);
+        render();
+      }, () => {
+        xfers = []; render();
+        toast("Transfer belum bisa dimuat. Perbarui aturan Firestore (lihat README).", 5000);
+      }));
+      unsubs.push(onSnapshot(collection(db, "users", uid, "recurring"), (snap) => {
+        recs = snap.docs.map((d) => d.data()).filter((r) => r && r.id && typeof r.amount === "number" && r.day >= 1);
+        recLoaded = true; render(); runRecurring();
+      }, () => {
+        recs = []; recLoaded = true; render();
+        toast("Transaksi berulang belum bisa dimuat. Perbarui aturan Firestore (lihat README).", 5000);
+      }));
+      unsubs.push(onSnapshot(collection(db, "users", uid, "debts"), (snap) => {
+        debts = snap.docs.map((d) => Object.assign({ paid: 0 }, d.data())).filter((d) => d.id && d.person && typeof d.amount === "number");
+        render();
+      }, () => {
+        debts = []; render();
+        toast("Hutang dan piutang belum bisa dimuat. Perbarui aturan Firestore (lihat README).", 5000);
+      }));
+      unsubs.push(onSnapshot(collection(db, "users", uid, "goals"), (snap) => {
+        goals = snap.docs.map((d) => Object.assign({ saved: 0 }, d.data())).filter((g) => g.id && g.name && typeof g.target === "number");
+        render();
+      }, () => {
+        goals = []; render();
+        toast("Target tabungan belum bisa dimuat. Perbarui aturan Firestore (lihat README).", 5000);
+      }));
     } else {
       uid = null; tx = []; loaded = false; budget = undefined; wallets = []; query = "";
+      xfers = []; recs = []; debts = []; goals = []; recLoaded = false;
       closeModal();
       $("app").hidden = true; $("auth").hidden = false;
       $("pass").value = "";
@@ -206,6 +246,7 @@ async function start() {
     else rt.textContent = "Belum ada transaksi " + period + ".";
     renderBudget(monthly, tout);
     renderWallets();
+    updateQuick();
     fillWalletSelect();
     renderList(all, scoped);
     renderTrendCard();
@@ -301,6 +342,10 @@ async function start() {
     const m = new Map();
     walletList().forEach((w) => m.set(w.id, w.initial || 0));
     tx.filter(valid).forEach((t) => { const id = m.has(txWallet(t)) ? txWallet(t) : MAIN; m.set(id, m.get(id) + (t.type === "in" ? t.amount : -t.amount)); });
+    xfers.forEach((x) => {
+      const a = m.has(x.from) ? x.from : MAIN, b = m.has(x.to) ? x.to : MAIN;
+      m.set(a, m.get(a) - x.amount); m.set(b, m.get(b) + x.amount);
+    });
     return m;
   }
   const signed = (n) => (n < 0 ? "−" : "") + money(Math.abs(n));
@@ -360,9 +405,9 @@ async function start() {
     const f = el("div", "field"), l = el("label", null, label); l.htmlFor = id; f.appendChild(l); f.appendChild(wrap);
     return { field: f, input: i };
   }
-  function textField(label, id, value, placeholder) {
+  function textField(label, id, value, placeholder, maxLen) {
     const i = document.createElement("input");
-    i.id = id; i.maxLength = 24; i.autocomplete = "off"; i.value = value || ""; if (placeholder) i.placeholder = placeholder;
+    i.id = id; i.maxLength = maxLen || 24; i.autocomplete = "off"; i.value = value || ""; if (placeholder) i.placeholder = placeholder;
     const f = el("div", "field"), l = el("label", null, label); l.htmlFor = id; f.appendChild(l); f.appendChild(i);
     return { field: f, input: i };
   }
@@ -393,7 +438,7 @@ async function start() {
         let armedDel = false;
         const del = el("button", "linkbtn danger", "Hapus"); del.type = "button";
         del.addEventListener("click", async () => {
-          if (tx.some((t) => txWallet(t) === w.id)) { toast("Dompet ini masih punya transaksi, jadi tidak bisa dihapus."); return; }
+          if (tx.some((t) => txWallet(t) === w.id) || xfers.some((x) => x.from === w.id || x.to === w.id)) { toast("Dompet ini masih punya transaksi atau transfer, jadi tidak bisa dihapus."); return; }
           if (!armedDel) { armedDel = true; del.textContent = "Yakin hapus?"; setTimeout(() => { armedDel = false; del.textContent = "Hapus"; }, 3000); return; }
           try { await deleteDoc(doc(db, "users", uid, "wallets", w.id)); toast("Dompet dihapus"); refreshModal(); }
           catch (e) { toast("Gagal menghapus. Coba lagi."); }
@@ -493,6 +538,290 @@ async function start() {
       const p = t.date.split("-");
       m.appendChild(el("div", "d", new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })));
       r.appendChild(m); r.appendChild(el("b", null, money(t.amount))); box.appendChild(r);
+    });
+  }
+
+  /* ---------- berulang, hutang, tabungan ---------- */
+  const monthLabel = (key) => MONTHS[+key.slice(5, 7) - 1] + " " + key.slice(0, 4);
+  const dateLabel = (s) => { const p = s.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }); };
+
+  function updateQuick() {
+    $("quick").hidden = !loaded;
+    const open = debts.filter((d) => d.paid < d.amount).length;
+    $("qrec").textContent = "Transaksi berulang" + (recs.length ? " (" + recs.length + ")" : "");
+    $("qdebt").textContent = "Hutang dan piutang" + (open ? " (" + open + ")" : "");
+    $("qxfer").hidden = !loaded || walletList().length < 2;
+    $("qgoal").textContent = "Target tabungan" + (goals.length ? " (" + goals.length + ")" : "");
+  }
+  async function writeDoc(coll, data) {
+    try { await setDoc(doc(db, "users", uid, coll, data.id), data); return true; }
+    catch (e) { toast("Gagal menyimpan. Pastikan aturan Firestore sudah diperbarui (lihat README).", 5000); return false; }
+  }
+  async function removeDoc(coll, id) {
+    try { await deleteDoc(doc(db, "users", uid, coll, id)); return true; }
+    catch (e) { toast("Gagal menghapus. Coba lagi."); return false; }
+  }
+  function confirmButton(label, onConfirm) {
+    const b = el("button", "linkbtn danger", label); b.type = "button";
+    let armedB = false;
+    b.addEventListener("click", async () => {
+      if (!armedB) { armedB = true; b.textContent = "Yakin hapus?"; setTimeout(() => { armedB = false; b.textContent = label; }, 3000); return; }
+      armedB = false; b.textContent = label; await onConfirm();
+    });
+    return b;
+  }
+  function segControl(opts, value, onChange) {
+    const box = el("div", "seg"); box.setAttribute("role", "group");
+    const btns = opts.map(([v, label]) => {
+      const b = el("button", null, label); b.type = "button"; b.setAttribute("aria-pressed", v === value ? "true" : "false");
+      b.addEventListener("click", () => { btns.forEach((x) => x.setAttribute("aria-pressed", "false")); b.setAttribute("aria-pressed", "true"); onChange(v); });
+      box.appendChild(b); return b;
+    });
+    return box;
+  }
+  function dateField(label, id) {
+    const i = document.createElement("input"); i.type = "date"; i.id = id;
+    const f = el("div", "field"), l = el("label", null, label); l.htmlFor = id; f.appendChild(l); f.appendChild(i);
+    return { field: f, input: i };
+  }
+  function progress(pct, cls, label) {
+    const bar = el("div", "bbar " + cls); bar.setAttribute("role", "progressbar"); bar.setAttribute("aria-label", label);
+    bar.setAttribute("aria-valuemin", "0"); bar.setAttribute("aria-valuemax", "100"); bar.setAttribute("aria-valuenow", String(Math.min(100, Math.round(pct * 100))));
+    const fill = document.createElement("i"); fill.style.width = Math.min(100, pct * 100) + "%"; bar.appendChild(fill);
+    return bar;
+  }
+
+  /* Transaksi berulang: dicatat otomatis. ID transaksi tetap, jadi tidak pernah ganda. */
+  async function runRecurring() {
+    if (!uid || !loaded || !recLoaded || recBusy || !recs.length) return;
+    const today = new Date(), jobs = [];
+    recs.forEach((r) => { const due = recurringDue(r, today); if (due.length) jobs.push({ r, due }); });
+    if (!jobs.length) return;
+    recBusy = true;
+    let count = 0, ok = true;
+    try {
+      for (const { r, due } of jobs) {
+        let last = r.last || "";
+        for (const d of due) {
+          const id = "r_" + r.id + "_" + d.key;
+          await setDoc(doc(db, "users", uid, "transactions", id), { id, type: r.type, amount: r.amount, note: r.note, wallet: r.wallet || MAIN, date: d.date, ts: Date.now() + count, rec: r.id });
+          last = d.key; count++;
+        }
+        await setDoc(doc(db, "users", uid, "recurring", r.id), Object.assign({}, r, { last }));
+      }
+      if (count) toast(count + " transaksi berulang dicatat otomatis", 4000);
+    } catch (e) {
+      ok = false;
+      toast("Transaksi berulang gagal dicatat. Perbarui aturan Firestore (lihat README).", 5000);
+    }
+    recBusy = false;
+    if (ok) runRecurring();
+  }
+
+  function buildRecurring(body) {
+    body.textContent = "";
+    body.appendChild(el("p", "wnote", "Dicatat otomatis tiap bulan saat aplikasi dibuka. Jika bulannya lebih pendek dari tanggalnya, dipakai tanggal terakhir bulan itu."));
+    const list = recs.slice().sort((a, b) => (a.ts || 0) - (b.ts || 0));
+    if (!list.length) body.appendChild(el("p", "muted", "Belum ada transaksi berulang. Cocok untuk gaji, sewa, cicilan, atau langganan."));
+    list.forEach((r) => {
+      const blk = el("div", "wblock"), top = el("div", "wrow");
+      top.appendChild(el("span", "n", r.note)); top.appendChild(el("span", "v", (r.type === "in" ? "+" : "−") + money(r.amount))); blk.appendChild(top);
+      const next = r.last ? addMonths(r.last, 1) : r.start;
+      blk.appendChild(el("div", "wnote", "Tiap tanggal " + r.day + " · " + (r.type === "in" ? "pemasukan" : "pengeluaran") + (walletList().length > 1 ? " · " + walletName(r.wallet) : "") + " · berikutnya " + monthLabel(next)));
+      const btns = el("div", "wbtns");
+      btns.appendChild(confirmButton("Hapus", async () => { if (await removeDoc("recurring", r.id)) { toast("Dihapus. Transaksi yang sudah tercatat tetap ada."); refreshModal(); } }));
+      blk.appendChild(btns); body.appendChild(blk);
+    });
+    const add = el("div", "wblock");
+    add.appendChild(el("strong", null, "Tambah transaksi berulang"));
+    let type = "out";
+    add.appendChild(segControl([["out", "Pengeluaran"], ["in", "Pemasukan"]], "out", (v) => { type = v; }));
+    const amt = moneyField("Jumlah", "rc_amt", 0), note = textField("Catatan (wajib)", "rc_note", "", "Contoh: sewa kos", 80);
+    const day = document.createElement("input");
+    day.id = "rc_day"; day.type = "number"; day.min = "1"; day.max = "31"; day.inputMode = "numeric"; day.value = String(new Date().getDate());
+    const dayField = el("div", "field"), dl = el("label", null, "Tanggal tiap bulan"); dl.htmlFor = "rc_day"; dayField.appendChild(dl); dayField.appendChild(day);
+    add.appendChild(amt.field); add.appendChild(note.field); add.appendChild(dayField);
+    let wsel = null;
+    if (walletList().length > 1) {
+      wsel = document.createElement("select"); wsel.id = "rc_wallet";
+      walletList().forEach((w) => { const o = document.createElement("option"); o.value = w.id; o.textContent = w.name; wsel.appendChild(o); });
+      const wf = el("div", "field"), wl = el("label", null, "Dompet"); wl.htmlFor = "rc_wallet"; wf.appendChild(wl); wf.appendChild(wsel); add.appendChild(wf);
+    }
+    const hint = el("div", "wnote"); add.appendChild(hint);
+    const upd = () => { const d = Math.floor(+day.value); hint.textContent = d >= 1 && d <= 31 ? "Pencatatan pertama: " + monthLabel(recurringStart(d, new Date())) + "." : ""; };
+    day.addEventListener("input", upd); upd();
+    const btn = el("button", "linkbtn", "Tambah"); btn.type = "button";
+    btn.addEventListener("click", async () => {
+      const amount = parseAmt(amt.input.value), nt = note.input.value.trim().slice(0, 80), d = Math.floor(+day.value);
+      if (!amount) { toast("Isi jumlah lebih dari nol."); amt.input.focus(); return; }
+      if (!nt) { toast("Isi catatan dulu."); note.input.focus(); return; }
+      if (!(d >= 1 && d <= 31)) { toast("Tanggal harus antara 1 dan 31."); day.focus(); return; }
+      if (recs.length >= 20) { toast("Maksimal 20 transaksi berulang."); return; }
+      const id = "r" + Date.now().toString(36);
+      if (await writeDoc("recurring", { id, type, amount, note: nt, wallet: wsel ? wsel.value : MAIN, day: d, start: recurringStart(d, new Date()), last: "", ts: Date.now() })) {
+        toast("Transaksi berulang ditambahkan"); refreshModal(); runRecurring();
+      }
+    });
+    const bw = el("div", "wbtns"); bw.appendChild(btn); add.appendChild(bw); body.appendChild(add);
+  }
+
+  /* Hutang dan piutang */
+  const debtLeft = (d) => Math.max(0, d.amount - d.paid);
+  function debtItem(d) {
+    const left = debtLeft(d), settled = left === 0;
+    const blk = el("div", "wblock" + (settled ? " dim" : "")), top = el("div", "wrow");
+    top.appendChild(el("span", "n", d.person)); top.appendChild(el("span", "v", settled ? "Lunas" : money(left))); blk.appendChild(top);
+    blk.appendChild(progress(d.paid / d.amount, "ok", "Dibayar"));
+    blk.appendChild(el("div", "wnote", (d.kind === "hutang" ? "Aku berhutang" : "Berhutang padaku") + " · total " + money(d.amount) + " · dibayar " + money(d.paid) + (d.due ? " · jatuh tempo " + dateLabel(d.due) : "") + (d.note ? " · " + d.note : "")));
+    if (!settled && d.due && d.due < todayStr()) { const pr = el("div", "pillrow"); pr.appendChild(el("span", "pill over", "Lewat jatuh tempo")); blk.appendChild(pr); }
+    const btns = el("div", "wbtns");
+    if (!settled) {
+      const pay = el("div", "payrow"); pay.hidden = true;
+      const pf = moneyField("Jumlah dibayar", "dp_" + d.id, 0), ok = el("button", "linkbtn", "Simpan"); ok.type = "button";
+      ok.addEventListener("click", async () => {
+        const n = parseAmt(pf.input.value);
+        if (!n) { toast("Isi jumlah pembayaran."); pf.input.focus(); return; }
+        const paid = Math.min(d.amount, d.paid + n);
+        if (await writeDoc("debts", Object.assign({}, d, { paid }))) { toast(paid >= d.amount ? "Lunas" : "Pembayaran dicatat"); refreshModal(); }
+      });
+      pay.appendChild(pf.field); pay.appendChild(ok);
+      const tog = el("button", "linkbtn", "Catat pembayaran"); tog.type = "button";
+      tog.addEventListener("click", () => { pay.hidden = !pay.hidden; if (!pay.hidden) pf.input.focus(); });
+      const full = el("button", "linkbtn", "Tandai lunas"); full.type = "button";
+      full.addEventListener("click", async () => { if (await writeDoc("debts", Object.assign({}, d, { paid: d.amount }))) { toast("Lunas"); refreshModal(); } });
+      btns.appendChild(tog); btns.appendChild(full);
+      blk.appendChild(pay);
+    }
+    btns.appendChild(confirmButton("Hapus", async () => { if (await removeDoc("debts", d.id)) { toast("Dihapus"); refreshModal(); } }));
+    blk.appendChild(btns);
+    return blk;
+  }
+  function buildDebts(body) {
+    body.textContent = "";
+    const open = debts.filter((d) => d.paid < d.amount), done = debts.filter((d) => d.paid >= d.amount);
+    const sum = (k) => open.filter((d) => d.kind === k).reduce((s, d) => s + debtLeft(d), 0);
+    const grid = el("div", "sumgrid");
+    [["debt", "Aku berhutang", sum("hutang")], ["recv", "Piutangku", sum("piutang")]].forEach(([cls, k, v]) => {
+      const b = el("div", "sumbox " + cls); b.appendChild(el("div", "k", k)); b.appendChild(el("div", "v", money(v))); grid.appendChild(b);
+    });
+    body.appendChild(grid);
+    body.appendChild(el("p", "wnote", "Dicatat terpisah dari saldo dompet dan daftar transaksi."));
+    [["hutang", "Aku berhutang"], ["piutang", "Orang berhutang padaku"]].forEach(([kind, title]) => {
+      body.appendChild(el("div", "mhead", title));
+      const items = open.filter((d) => d.kind === kind).sort((a, b) => (a.due || "9999") < (b.due || "9999") ? -1 : (a.due || "9999") > (b.due || "9999") ? 1 : (a.ts || 0) - (b.ts || 0));
+      if (!items.length) body.appendChild(el("p", "hint", "Tidak ada."));
+      items.forEach((d) => body.appendChild(debtItem(d)));
+    });
+    if (done.length) {
+      const det = el("details", "mdetails"); det.appendChild(el("summary", null, "Sudah lunas (" + done.length + ")"));
+      done.forEach((d) => det.appendChild(debtItem(d))); body.appendChild(det);
+    }
+    const add = el("div", "wblock");
+    add.appendChild(el("strong", null, "Tambah catatan"));
+    let kind = "hutang";
+    add.appendChild(segControl([["hutang", "Aku berhutang"], ["piutang", "Dia berhutang padaku"]], "hutang", (v) => { kind = v; }));
+    const who = textField("Nama orang", "db_who", "", "Contoh: Budi", 40), amt = moneyField("Jumlah", "db_amt", 0);
+    const due = dateField("Jatuh tempo (opsional)", "db_due"), note = textField("Catatan (opsional)", "db_note", "", "Contoh: pinjam untuk servis motor", 60);
+    add.appendChild(who.field); add.appendChild(amt.field); add.appendChild(due.field); add.appendChild(note.field);
+    const btn = el("button", "linkbtn", "Tambah"); btn.type = "button";
+    btn.addEventListener("click", async () => {
+      const person = who.input.value.trim().slice(0, 40), amount = parseAmt(amt.input.value);
+      if (!person) { toast("Isi nama orangnya dulu."); who.input.focus(); return; }
+      if (!amount) { toast("Isi jumlah lebih dari nol."); amt.input.focus(); return; }
+      if (debts.length >= 100) { toast("Maksimal 100 catatan."); return; }
+      const id = "d" + Date.now().toString(36);
+      if (await writeDoc("debts", { id, kind, person, amount, paid: 0, due: due.input.value || "", note: note.input.value.trim().slice(0, 60), date: todayStr(), ts: Date.now() })) { toast("Ditambahkan"); refreshModal(); }
+    });
+    const bw = el("div", "wbtns"); bw.appendChild(btn); add.appendChild(bw); body.appendChild(add);
+  }
+
+  /* Target tabungan */
+  function buildGoals(body) {
+    body.textContent = "";
+    body.appendChild(el("p", "wnote", "Tabungan dicatat terpisah dari saldo dompet. Isi lewat Setor atau Tarik."));
+    if (!goals.length) body.appendChild(el("p", "muted", "Belum ada target. Contoh: dana darurat, liburan, laptop baru."));
+    goals.slice().sort((a, b) => (a.ts || 0) - (b.ts || 0)).forEach((g) => {
+      const blk = el("div", "wblock"), top = el("div", "wrow"), pct = g.saved / g.target, reached = g.saved >= g.target;
+      top.appendChild(el("span", "n", g.name)); top.appendChild(el("span", "v", money(g.saved))); blk.appendChild(top);
+      blk.appendChild(progress(pct, reached ? "ok" : "ok", "Terkumpul"));
+      blk.appendChild(el("div", "wnote", "Target " + money(g.target) + " · " + Math.round(pct * 100) + "%" + (reached ? "" : " · kurang " + money(g.target - g.saved))));
+      const need = monthlyNeed(g, new Date()), pr = el("div", "pillrow");
+      if (reached) pr.appendChild(el("span", "pill ok", "Tercapai"));
+      else if (need === "lewat") pr.appendChild(el("span", "pill warn", "Lewat tenggat " + dateLabel(g.deadline)));
+      else if (need) pr.appendChild(el("span", "wnote", "Butuh " + money(need) + " per bulan sampai " + dateLabel(g.deadline)));
+      if (pr.children.length) blk.appendChild(pr);
+      const pay = el("div", "payrow"); pay.hidden = true; pay.style.gridTemplateColumns = "minmax(0,1fr) auto auto";
+      const pf = moneyField("Jumlah", "gp_" + g.id, 0);
+      const act = (label, sign) => {
+        const b = el("button", "linkbtn", label); b.type = "button";
+        b.addEventListener("click", async () => {
+          const n = parseAmt(pf.input.value);
+          if (!n) { toast("Isi jumlah dulu."); pf.input.focus(); return; }
+          if (sign < 0 && n > g.saved) { toast("Melebihi tabungan yang terkumpul."); return; }
+          if (await writeDoc("goals", Object.assign({}, g, { saved: g.saved + sign * n }))) { toast(sign > 0 ? "Setoran dicatat" : "Penarikan dicatat"); refreshModal(); }
+        });
+        return b;
+      };
+      pay.appendChild(pf.field); pay.appendChild(act("Setor", 1)); pay.appendChild(act("Tarik", -1)); blk.appendChild(pay);
+      const btns = el("div", "wbtns"), tog = el("button", "linkbtn", "Setor atau tarik"); tog.type = "button";
+      tog.addEventListener("click", () => { pay.hidden = !pay.hidden; if (!pay.hidden) pf.input.focus(); });
+      btns.appendChild(tog);
+      btns.appendChild(confirmButton("Hapus", async () => { if (await removeDoc("goals", g.id)) { toast("Dihapus"); refreshModal(); } }));
+      blk.appendChild(btns); body.appendChild(blk);
+    });
+    const add = el("div", "wblock");
+    add.appendChild(el("strong", null, "Tambah target"));
+    const nm = textField("Nama target", "gl_name", "", "Contoh: dana darurat", 40), tg = moneyField("Target", "gl_target", 0), sv = moneyField("Sudah terkumpul (opsional)", "gl_saved", 0);
+    const dl = dateField("Tenggat (opsional)", "gl_due");
+    add.appendChild(nm.field); add.appendChild(tg.field); add.appendChild(sv.field); add.appendChild(dl.field);
+    const btn = el("button", "linkbtn", "Tambah"); btn.type = "button";
+    btn.addEventListener("click", async () => {
+      const name = nm.input.value.trim().slice(0, 40), target = parseAmt(tg.input.value), saved = parseAmt(sv.input.value);
+      if (!name) { toast("Isi nama target dulu."); nm.input.focus(); return; }
+      if (!target) { toast("Isi target lebih dari nol."); tg.input.focus(); return; }
+      if (goals.length >= 30) { toast("Maksimal 30 target."); return; }
+      const id = "g" + Date.now().toString(36);
+      if (await writeDoc("goals", { id, name, target, saved, deadline: dl.input.value || "", ts: Date.now() })) { toast("Target ditambahkan"); refreshModal(); }
+    });
+    const bw = el("div", "wbtns"); bw.appendChild(btn); add.appendChild(bw); body.appendChild(add);
+  }
+
+  function buildTransfer(body) {
+    body.textContent = "";
+    const wl = walletList();
+    body.appendChild(el("p", "wnote", "Memindahkan uang antar dompet. Tidak dihitung sebagai pemasukan atau pengeluaran, total saldo tetap."));
+    const add = el("div", "wblock");
+    const mkSel = (id, label, val) => {
+      const s = document.createElement("select"); s.id = id;
+      wl.forEach((w) => { const o = document.createElement("option"); o.value = w.id; o.textContent = w.name; s.appendChild(o); });
+      s.value = val;
+      const f = el("div", "field"), l = el("label", null, label); l.htmlFor = id; f.appendChild(l); f.appendChild(s);
+      return { f, s };
+    };
+    const from = mkSel("xf_from", "Dari dompet", wl[0].id), to = mkSel("xf_to", "Ke dompet", wl[1].id);
+    const amt = moneyField("Jumlah", "xf_amt", 0), dt = dateField("Tanggal", "xf_date"); dt.input.value = todayStr();
+    [from.f, to.f, amt.field, dt.field].forEach((x) => add.appendChild(x));
+    const btn = el("button", "linkbtn", "Transfer"); btn.type = "button";
+    btn.addEventListener("click", async () => {
+      const amount = parseAmt(amt.input.value);
+      if (from.s.value === to.s.value) { toast("Pilih dua dompet yang berbeda."); return; }
+      if (!amount) { toast("Isi jumlah lebih dari nol."); amt.input.focus(); return; }
+      if (!dt.input.value) { toast("Isi tanggal."); return; }
+      if (xfers.length >= 500) { toast("Batas catatan transfer tercapai."); return; }
+      const id = "x" + Date.now().toString(36);
+      if (await writeDoc("transfers", { id, from: from.s.value, to: to.s.value, amount, date: dt.input.value, ts: Date.now() })) { toast("Transfer dicatat"); refreshModal(); }
+    });
+    const bw = el("div", "wbtns"); bw.appendChild(btn); add.appendChild(bw); body.appendChild(add);
+    body.appendChild(el("div", "mhead", "Riwayat transfer"));
+    const list = xfers.slice().sort((a, b) => (b.date + b.ts) < (a.date + a.ts) ? -1 : 1).slice(0, 30);
+    if (!list.length) body.appendChild(el("p", "hint", "Belum ada transfer."));
+    list.forEach((x) => {
+      const blk = el("div", "wblock"), top = el("div", "wrow");
+      top.appendChild(el("span", "n", walletName(x.from) + " → " + walletName(x.to))); top.appendChild(el("span", "v", money(x.amount))); blk.appendChild(top);
+      blk.appendChild(el("div", "wnote", dateLabel(x.date)));
+      const b = el("div", "wbtns");
+      b.appendChild(confirmButton("Hapus", async () => { if (await removeDoc("transfers", x.id)) { toast("Dihapus"); refreshModal(); } }));
+      blk.appendChild(b); body.appendChild(blk);
     });
   }
 
@@ -613,6 +942,10 @@ async function start() {
   $("q").addEventListener("input", () => { query = $("q").value; render(); });
   $("export").addEventListener("click", downloadCsv);
   $("wmanage").addEventListener("click", () => openModal("Kelola dompet", buildWallets));
+  $("qrec").addEventListener("click", () => openModal("Transaksi berulang", buildRecurring));
+  $("qdebt").addEventListener("click", () => openModal("Hutang dan piutang", buildDebts));
+  $("qxfer").addEventListener("click", () => openModal("Transfer antar dompet", buildTransfer));
+  $("qgoal").addEventListener("click", () => openModal("Target tabungan", buildGoals));
   document.querySelectorAll("[data-mclose]").forEach((b) => b.addEventListener("click", closeModal));
   document.addEventListener("keydown", (e) => {
     if ($("modal").hidden) return;
@@ -700,4 +1033,8 @@ async function start() {
 
   setType("out");
   setMode("login");
+}
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); });
 }
