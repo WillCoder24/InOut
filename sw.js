@@ -1,6 +1,6 @@
 // Menyimpan berkas aplikasi supaya InOut bisa dibuka tanpa internet.
 // Data keuangan disimpan terpisah oleh Firestore di penyimpanan HP.
-const V = "inout-v1";
+const V = "inout-v3";
 const SHELL = ["./", "index.html", "style.css", "app.js", "extras.js", "settings.js", "firebase-config.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(V).then((c) => Promise.all(SHELL.map((u) => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));

@@ -179,21 +179,21 @@ async function start() {
       }));
       unsubs.push(onSnapshot(collection(db, "users", uid, "debts"), (snap) => {
         debts = snap.docs.map((d) => Object.assign({ paid: 0 }, d.data())).filter((d) => d.id && d.person && typeof d.amount === "number");
-        render();
+        render(); refreshPages(false);
       }, () => {
         debts = []; render();
         toast("Hutang dan piutang belum bisa dimuat. Perbarui aturan Firestore (lihat README).", 5000);
       }));
       unsubs.push(onSnapshot(collection(db, "users", uid, "goals"), (snap) => {
         goals = snap.docs.map((d) => Object.assign({ saved: 0 }, d.data())).filter((g) => g.id && g.name && typeof g.target === "number");
-        render();
+        render(); refreshPages(false);
       }, () => {
         goals = []; render();
         toast("Target tabungan belum bisa dimuat. Perbarui aturan Firestore (lihat README).", 5000);
       }));
     } else {
       uid = null; tx = []; loaded = false; budget = undefined; wallets = []; query = "";
-      xfers = []; recs = []; debts = []; goals = []; recLoaded = false;
+      xfers = []; recs = []; debts = []; goals = []; recLoaded = false; setPage("home");
       closeModal();
       $("app").hidden = true; $("auth").hidden = false;
       $("pass").value = "";
@@ -394,7 +394,24 @@ async function start() {
     $("modal").hidden = true; modalRender = null; document.body.style.overflow = "";
     if (modalFocus && modalFocus.focus) modalFocus.focus();
   }
-  function refreshModal() { if (modalRender && !$("modal").hidden) modalRender($("mbody")); }
+  function refreshModal() { refreshPages(true); if (modalRender && !$("modal").hidden) modalRender($("mbody")); }
+
+  /* ---------- halaman (menu bawah) ---------- */
+  let page = "home";
+  const PAGES = { debt: ["debtbody", buildDebts], goal: ["goalbody", buildGoals], rec: ["recbody", buildRecurring], xfer: ["xferbody", buildTransfer] };
+  function refreshPages(force) {
+    const host = $(PAGES[page] && PAGES[page][0]);
+    if (!host) return;
+    if (!force && host.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return; // jangan hapus yang sedang diketik
+    PAGES[page][1](host);
+  }
+  function setPage(p) {
+    page = p;
+    document.querySelectorAll(".page").forEach((x) => { x.hidden = x.dataset.page !== p; });
+    document.querySelectorAll("[data-tab]").forEach((b) => { if (b.dataset.tab === p) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+    refreshPages(true); window.scrollTo(0, 0);
+  }
+  document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => setPage(b.dataset.tab)));
 
   function moneyField(label, id, value) {
     const wrap = el("div", "money"); wrap.appendChild(el("span", null, "Rp"));
@@ -546,12 +563,8 @@ async function start() {
   const dateLabel = (s) => { const p = s.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }); };
 
   function updateQuick() {
-    $("quick").hidden = !loaded;
     const open = debts.filter((d) => d.paid < d.amount).length;
-    $("qrec").textContent = "Transaksi berulang" + (recs.length ? " (" + recs.length + ")" : "");
-    $("qdebt").textContent = "Hutang dan piutang" + (open ? " (" + open + ")" : "");
-    $("qxfer").hidden = !loaded || walletList().length < 2;
-    $("qgoal").textContent = "Target tabungan" + (goals.length ? " (" + goals.length + ")" : "");
+    const bg = $("debtbadge"); bg.hidden = !open; bg.textContent = open;
   }
   async function writeDoc(coll, data) {
     try { await setDoc(doc(db, "users", uid, coll, data.id), data); return true; }
@@ -789,6 +802,7 @@ async function start() {
   function buildTransfer(body) {
     body.textContent = "";
     const wl = walletList();
+    if (wl.length < 2) { body.appendChild(el("p", "muted", "Transfer butuh minimal dua dompet. Tambahkan dompet lewat kartu Dompet di Beranda (tombol Atur atau Kelola).")); return; }
     body.appendChild(el("p", "wnote", "Memindahkan uang antar dompet. Tidak dihitung sebagai pemasukan atau pengeluaran, total saldo tetap."));
     const add = el("div", "wblock");
     const mkSel = (id, label, val) => {
@@ -942,10 +956,6 @@ async function start() {
   $("q").addEventListener("input", () => { query = $("q").value; render(); });
   $("export").addEventListener("click", downloadCsv);
   $("wmanage").addEventListener("click", () => openModal("Kelola dompet", buildWallets));
-  $("qrec").addEventListener("click", () => openModal("Transaksi berulang", buildRecurring));
-  $("qdebt").addEventListener("click", () => openModal("Hutang dan piutang", buildDebts));
-  $("qxfer").addEventListener("click", () => openModal("Transfer antar dompet", buildTransfer));
-  $("qgoal").addEventListener("click", () => openModal("Target tabungan", buildGoals));
   document.querySelectorAll("[data-mclose]").forEach((b) => b.addEventListener("click", closeModal));
   document.addEventListener("keydown", (e) => {
     if ($("modal").hidden) return;

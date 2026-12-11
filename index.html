@@ -104,6 +104,7 @@
     </div>
   </header>
 
+  <div class="page" id="pg-home" data-page="home">
   <div class="seg scope" role="group" aria-label="Mode tampilan">
     <button type="button" data-scope="month" aria-pressed="true">Bulanan</button>
     <button type="button" data-scope="all" aria-pressed="false">Semua waktu</button>
@@ -156,13 +157,6 @@
     </div>
     <div id="wview"></div>
   </section>
-
-  <div class="quick" id="quick" hidden>
-    <button type="button" class="chipbtn" id="qrec">Transaksi berulang</button>
-    <button type="button" class="chipbtn" id="qdebt">Hutang dan piutang</button>
-    <button type="button" class="chipbtn" id="qgoal">Target tabungan</button>
-    <button type="button" class="chipbtn" id="qxfer" hidden>Transfer dompet</button>
-  </div>
 
   <div class="main">
     <section class="card" style="grid-area:form" aria-label="Catat transaksi">
@@ -222,6 +216,31 @@
     <h2>Ke mana uangnya</h2>
     <div id="insight"></div>
   </section>
+  </div>
+
+  <div class="page" id="pg-debt" data-page="debt" hidden>
+    <section class="card" aria-label="Hutang dan piutang"><h2>Hutang dan piutang</h2><div id="debtbody"></div></section>
+  </div>
+
+  <div class="page" id="pg-goal" data-page="goal" hidden>
+    <section class="card" aria-label="Tabungan"><h2>Tabungan</h2><div id="goalbody"></div></section>
+  </div>
+
+  <div class="page" id="pg-rec" data-page="rec" hidden>
+    <section class="card" aria-label="Transaksi berulang"><h2>Transaksi berulang</h2><div id="recbody"></div></section>
+  </div>
+
+  <div class="page" id="pg-xfer" data-page="xfer" hidden>
+    <section class="card" aria-label="Transfer antar dompet"><h2>Transfer antar dompet</h2><div id="xferbody"></div></section>
+  </div>
+
+  <nav class="tabbar" id="tabbar" aria-label="Menu utama">
+    <button type="button" data-tab="home" aria-current="page"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg><span>Beranda</span></button>
+    <button type="button" data-tab="debt"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h13l-3-3"/><path d="M17 17H4l3 3"/></svg><span>Hutang</span><b class="badge" id="debtbadge" hidden></b></button>
+    <button type="button" data-tab="goal"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg><span>Tabungan</span></button>
+    <button type="button" data-tab="rec"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg><span>Berulang</span></button>
+    <button type="button" data-tab="xfer"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg><span>Transfer</span></button>
+  </nav>
 </div>
 
 <div class="sheet" id="sheet" hidden>

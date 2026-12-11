@@ -261,3 +261,13 @@ form[data-type="in"] .submit{background:var(--in)}
 .brk .track i{display:block;height:100%;background:var(--out);border-radius:99px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-weight:500;max-width:calc(100vw - 32px);z-index:5}
 @media (prefers-reduced-motion:no-preference){.ratio .bar i,.brk .track i{transition:width .3s ease}}
+
+/* menu bawah */
+.wrap{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+.page{display:grid;gap:16px;min-width:0}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:4;display:grid;grid-template-columns:repeat(5,1fr);background:var(--surface);border-top:1px solid var(--line);padding:6px max(8px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px))}
+.tabbar button{position:relative;min-width:0;display:grid;justify-items:center;gap:2px;min-height:52px;padding:6px 4px;border:0;border-radius:12px;background:none;color:var(--muted);font:inherit;font-size:11px;font-weight:500;cursor:pointer}
+.tabbar button .ico{width:22px;height:22px}
+.tabbar button[aria-current="page"]{color:var(--ink);background:var(--surface2);font-weight:600}
+.tabbar .badge{position:absolute;top:2px;left:calc(50% + 8px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--out);color:#fff;font-size:11px;font-style:normal;line-height:18px;text-align:center}
+.toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
